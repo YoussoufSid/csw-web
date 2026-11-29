@@ -283,6 +283,8 @@ html[dir=rtl] #side button.si.on{background:linear-gradient(270deg,#e3f1e8,#eef7
 #dk{background:#ffffff26;color:#fff;border:0;border-radius:20px;width:34px;height:30px;cursor:pointer;font-size:15px;margin-inline-start:6px}
 @media(min-width:960px){#dk{background:#eef4ef;color:var(--g)}}
 html.dark{background:#0d1511;color-scheme:dark}
+input[type=date][data-lt]{background-repeat:no-repeat;background-position:12px center;background-size:auto 24px}
+input[type=date][data-lt]::-webkit-datetime-edit{color:transparent}
 html.dark body{color:#e6ece8}
 html.dark body::before{opacity:.16}
 html.dark body::after{background:radial-gradient(ellipse at 50% 35%,#0d1511e6 0%,#0d1511c4 50%,#0d151180 100%)}
@@ -424,6 +426,17 @@ const MLBL=k=>{const m=MONTHS.find(x=>x[0]===k);return m?(typeof LANG!=="undefin
 const MSHORT=Object.fromEntries(MONTHS.map(m=>[m[0],m[2]]));
 const MAR=Object.fromEntries(MONTHS.map(m=>[m[0],m[3]]));
 const CLASSES=["Jardin","1ère A","2ème A","3ème A","4ème A","5ème A","6ème A","7ème A","8ème A","9ème A"];
+/* Sections supplémentaires (1ère B, 1ère C…) : liste enregistrée dans config/sections, ajoutée aux classes de base (ajout seulement, rien n'est modifié) */
+const LEVELS=["Jardin","1ère","2ème","3ème","4ème","5ème","6ème","7ème","8ème","9ème","10ème","11ème","12ème"],LEVELS_AR=["الروضة","الأولى","الثانية","الثالثة","الرابعة","الخامسة","السادسة","السابعة","الثامنة","التاسعة","العاشرة (ثانوي)","الحادية عشرة (ثانوي)","الثانية عشرة (ثانوي)"],LET_AR={A:"أ",B:"ب",C:"ج",D:"د",E:"هـ",F:"و"};
+const BASE_CLASSES=CLASSES.slice();let EXTRA_CLS=[];
+const lvlOf=c=>c.replace(/ [A-Z]$/,""),lvlIdx=c=>LEVELS.indexOf(lvlOf(c)),isCol=c=>lvlIdx(c)>=7;
+const NEXT={};
+function applySections(list){const ok=(Array.isArray(list)?list:[]).filter(c=>typeof c==="string"&&/^(Jardin|1ère|[2-9]ème|1[0-2]ème) [A-F]$/.test(c)&&lvlIdx(c)>=0&&!BASE_CLASSES.includes(c));EXTRA_CLS=[...new Set(ok)];
+ const all=[...BASE_CLASSES,...EXTRA_CLS].sort((a,b)=>lvlIdx(a)-lvlIdx(b)||a.localeCompare(b));CLASSES.splice(0,CLASSES.length,...all);
+ for(const k of Object.keys(NEXT))delete NEXT[k];
+ for(const c of CLASSES){const i=lvlIdx(c);if(i>=LEVELS.length-1){NEXT[c]=null;continue}if(!CLASSES.some(x=>lvlIdx(x)===i+1)){NEXT[c]=null;continue}const L=c==="Jardin"?"A":c.slice(-1),nl=LEVELS[i+1];const t=nl+" "+L;NEXT[c]=CLASSES.includes(t)?t:nl+" A"}
+ try{if(typeof AR_EXACT!=="undefined")for(const c of EXTRA_CLS){const l=lvlOf(c),i=LEVELS.indexOf(l);AR_EXACT[c]=LEVELS_AR[i].replace(" (ثانوي)","")+" "+(LET_AR[c.slice(-1)]||c.slice(-1))}}catch(e){}}
+applySections([]);
 const PARTS=[YEAR+"-08",YEAR+"-09",...MK,(YEAR+1)+"-07",(YEAR+1)+"-08"];
 const MODES=["Espèces","Orange Money","Moov Money","Chèque","Virement"];
 const DEPCATS=["Fournitures scolaires","Entretien / Réparations","Électricité / Eau","Loyer","Transport","Communication","Restauration","Impression / Photocopies","Divers"];
@@ -432,8 +445,8 @@ const FONCTIONS=["Directeur","Directeur adjoint","Enseignant(e)","Moniteur / Mon
 const C1=[["Lecture",2],["Écriture",1],["Expression orale",1],["Grammaire / Conjugaison",1],["Orthographe / Dictée",1],["Mathématiques",2],["Sciences d'observation",1],["Histoire - Géographie",1],["Éducation civique et morale",1],["Dessin",1],["Éducation physique",1]];
 const C2=[["Français",3],["Mathématiques",3],["Anglais",2],["Physique - Chimie",2],["Biologie",2],["Histoire - Géographie",2],["Éducation civique et morale",1],["Arabe",1],["Éducation physique",1]];
 const CJ=[["Langage",1],["Graphisme",1],["Pré-calcul",1],["Éveil",1],["Chant / Dessin",1]];
-function defMatieres(){const o={};for(const c of CLASSES){const src=c==="Jardin"?CJ:["7ème A","8ème A","9ème A"].includes(c)?C2:C1;
- o[slug(c)]={max:["7ème A","8ème A","9ème A"].includes(c)?20:10,list:src.map(([n,k],i)=>({id:"m"+(i+1),nom:n,coef:k}))}}return o}
+function defMatieres(){const o={};for(const c of CLASSES){const src=c==="Jardin"?CJ:isCol(c)?C2:C1;
+ o[slug(c)]={max:isCol(c)?20:10,list:src.map(([n,k],i)=>({id:"m"+(i+1),nom:n,coef:k}))}}return o}
 
 /* ================= État ================= */
 const LOCKED=m=>!!(S.clos&&S.clos[m])&&ROLE!=="super";
@@ -563,6 +576,12 @@ function tabOf(v){return ["compte","grille","finmois","rappels","banque","suivi"
 function viewOK(v){const need={compte:"finance",grille:"finance",dash:"finance",payer:"pay",banque:"finance",suivi:"finance",recus:"finance",depenses:"finance",rapport:"finance",donnees:"finance",personnel:"admin",matieres:"admin",comptes:"accounts",messages:"admin",presence:"admin",scan:"students"}[v];return !need||can(need)}
 function go(v,opt={}){if(v==="finmois")v="compte";if(!viewOK(v))v=TABS[0][0];S.view=v;if(v==="payer"){S.payFor=opt.mat||null;S.paySel=new Set(opt.months||[])}
  if(location.hash!=="#"+v){try{history.replaceState(null,"","#"+v)}catch(e){}}renderNav();render();window.scrollTo(0,0)}
+/* Mode français : dates toujours en chiffres latins (le sélecteur natif suit la langue du téléphone) */
+function syncDates(){const fr=LANG==="fr",dk=document.documentElement.classList.contains("dark");document.querySelectorAll("input[type=date]").forEach(i=>{if(!fr){if(i.dataset.lt!==undefined){delete i.dataset.lt;i.style.backgroundImage=""}return}
+ const v=i.value,t=v?dFR(v):"jj/mm/aaaa",k=t+(dk?"d":"l")+(i.disabled?"x":"");if(i.dataset.lt===k)return;i.dataset.lt=k;
+ const c=v?(dk?"#e8efe9":"#1d2420"):"#8a948e";const svg='<svg xmlns="http://www.w3.org/2000/svg" width="190" height="24"><text x="0" y="18" font-family="Roboto,Arial,sans-serif" font-size="17" fill="'+c+'">'+t+'</text></svg>';
+ i.style.backgroundImage='url("data:image/svg+xml,'+encodeURIComponent(svg)+'")'})}
+setInterval(syncDates,300);document.addEventListener("input",syncDates,true);document.addEventListener("change",syncDates,true);
 window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(h&&h!==S.view&&VIEWS[h])go(h)});
 window.addEventListener("csw-update",()=>{if($("#updbar"))return;const b=document.createElement("div");b.id="updbar";b.style.cssText="position:fixed;left:10px;right:10px;bottom:76px;z-index:9999;background:#1F5C3A;color:#fff;border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 24px #0005;font-size:14px";b.innerHTML=`<span style="flex:1">${TT("Nouvelle version prête.","نسخة جديدة جاهزة.")}</span><button style="background:#fff;color:#1F5C3A;border:0;border-radius:10px;padding:8px 14px;font-weight:700" id="updgo">${TT("Mettre à jour","تحديث الآن")}</button><button style="background:transparent;color:#fff;border:0;font-size:20px" id="updx">×</button>`;document.body.appendChild(b);$("#updx").onclick=()=>b.remove();$("#updgo").onclick=()=>{try{window.AndroidBridge&&AndroidBridge.applyUpdate?AndroidBridge.applyUpdate():location.reload()}catch(e){location.reload()}}});
 
@@ -650,7 +669,7 @@ function toCard(x){if(x.mat)return {key:x.mat,code:x.mat,name:fullName(x),ini:in
 const CARD_THEMES={vert:{n:["Vert (actuel)","أخضر (الحالي)"],g:[14,74,50],dg:[10,52,36],ac:[222,176,40]},bleu:{n:["Bleu","أزرق"],g:[23,60,120],dg:[14,40,86],ac:[236,180,40]},bordeaux:{n:["Bordeaux","عنّابي"],g:[122,28,48],dg:[84,18,32],ac:[236,180,40]},orange:{n:["Orange","برتقالي"],g:[196,86,10],dg:[138,58,6],ac:[250,205,80]},turquoise:{n:["Turquoise","فيروزي"],g:[0,110,120],dg:[0,76,84],ac:[236,180,40]},violet:{n:["Violet","بنفسجي"],g:[84,44,130],dg:[58,28,92],ac:[236,180,40]},noir:{n:["Noir & or","أسود وذهبي"],g:[34,34,40],dg:[20,20,24],ac:[222,176,40]}};
 const CARD_TYPES={classique:["Classique (actuel)","كلاسيكي (الحالي)"],clair:["Clair · économe en encre","فاتح · يوفّر الحبر"],cadre:["Cadre couleur","إطار ملوّن"]};
 function cardOpt(){const g=k=>{try{return localStorage.getItem(k)}catch(e){return null}};return{th:g("csw_cth")||"vert",ty:g("csw_cty")||"classique",ph:g("csw_cph")||"sq"}}
-function autoTheme(cl){const i=CLASSES.indexOf(cl);return i<1?"orange":i<=6?"vert":"bleu"}
+function autoTheme(cl){const i=lvlIdx(cl);return i<1?"orange":i<=6?"vert":"bleu"}
 const tint=(c,k)=>c.map(v=>Math.round(255-(255-v)*k)),rgb=c=>c.join(",");
 function cardPal(c0){const o=cardOpt();let k=o.th==="auto"?autoTheme(c0&&c0.cls):o.th;const T=CARD_THEMES[k]||CARD_THEMES.vert,v=k==="vert",g=T.g;
  const P={g,dg:T.dg,ac:T.ac,at:T.ac,bl:T.ac,bg:v?[251,247,236]:tint(g,.05),bd:v?[200,170,80]:tint(g,.45),ph:v?[232,241,235]:tint(g,.12),rl:v?[205,220,210]:tint(g,.22),pt:v?[20,66,40]:T.dg,hf:true,h1:[255,255,255],h2:[215,235,222],bf:true,bv:[255,255,255],dv:[255,255,255],frame:false,round:o.ph==="rd",k,ty:o.ty};
@@ -1814,7 +1833,7 @@ function editUser(id,preset){const u=id?S.users.get(id):Object.assign({nom:"",ro
    catch(e){b.disabled=false;toast(e&&e.code==="auth/weak-password"?"Mot de passe trop faible":e&&e.code==="auth/invalid-email"?"E-mail invalide":errMsg(e))}}};draw()}
 
 /* ---- Année scolaire ---- */
-const NEXT={"Jardin":"1ère A","1ère A":"2ème A","2ème A":"3ème A","3ème A":"4ème A","4ème A":"5ème A","5ème A":"6ème A","6ème A":"7ème A","7ème A":"8ème A","8ème A":"9ème A","9ème A":null};
+
 VIEWS.annee=v=>{const cur=schoolYear();const ys=[];for(let y=2026;y<=Math.max(cur,new Date().getFullYear())+1;y++)ys.push(y);
  const fee={};for(const c of CLASSES){const m={};for(const s of classStudents(c))m[s.mens]=(m[s.mens]||0)+1;fee[c]=+Object.entries(m).sort((a,b)=>b[1]-a[1])[0]?.[0]||0}
  v.innerHTML=`${H("Année scolaire","السنة الدراسية","plus")}<div class="card"><label class="f" style="margin-top:0">Année affichée <span class="ar">السنة المعروضة</span></label>
@@ -1828,10 +1847,17 @@ VIEWS.annee=v=>{const cur=schoolYear();const ys=[];for(let y=2026;y<=Math.max(cu
  <label class="f" style="font-weight:600"><input type="checkbox" class="rz" value="sal" checked> ${TT("Salaires payés","الرواتب المدفوعة")}</label>
  <label class="f">${TT("Tapez EFFACER pour confirmer","اكتب EFFACER للتأكيد")}</label><input type="text" id="rz_c" autocomplete="off">
  <button class="btn red block" id="rz_go" style="margin-top:10px">${TT("Sauvegarder puis effacer","حفظ نسخة ثم المسح")}</button></div>`:""}
+ ${can("admin")?`<div class="card"><b>${TT("Sections d'une classe","أقسام المستوى الواحد")}</b>
+ <p class="note">${TT("Ajoutez une section (ex. 1ère B) quand un niveau a plusieurs groupes. Les classes existantes ne changent pas.","أضف قسمًا (مثل الأولى ب) عندما يكون للمستوى الواحد أكثر من فوج. الأقسام الحالية لا تتغير.")}</p>
+ <div class="chips" style="flex-wrap:wrap">${EXTRA_CLS.length?EXTRA_CLS.map(c=>`<button class="chip on" data-xs="${esc(c)}">${esc(TT(c,AR_EXACT[c]||c))} ✕</button>`).join(""):`<span class="note">${TT("Aucune section supplémentaire","لا أقسام إضافية")}</span>`}</div>
+ <div class="row" style="margin-top:10px"><select id="xs_l" style="flex:1">${LEVELS.map((l,i)=>`<option value="${l}">${esc(TT(l,LEVELS_AR[i]))}</option>`).join("")}</select><select id="xs_x" style="width:80px" value="B">${["A","B","C","D","E","F"].map(x=>`<option value="${x}">${x}</option>`).join("")}</select><button class="btn p" id="xs_add">${TT("Ajouter","إضافة")}</button></div></div>`:""}
  ${can("admin")?`<div class="card"><b>Passage en classe supérieure · الانتقال إلى القسم الأعلى</b>
  <p class="note">${TT(`À faire une fois, en début d'année : chaque élève actif passe dans la classe suivante, les élèves de 9ème A sont marqués « sortants ». Indiquez la mensualité de chaque classe pour la nouvelle année. Les redoublants se corrigent ensuite un par un (fiche élève → Modifier).`,`يُنفَّذ مرة واحدة في بداية السنة: ينتقل كل تلميذ نشط إلى القسم التالي، ويُسجَّل تلاميذ السنة التاسعة أ «خارجين». حدّد الرسوم الشهرية لكل قسم للسنة الجديدة. ثم يُصحَّح المعيدون واحداً واحداً (بطاقة التلميذ ← تعديل).`)}</p>
  <table class="t">${CLASSES.map(c=>`<tr><td>${esc(c)} → <b>${NEXT[c]?esc(NEXT[c]):TT("Sortant","خارج")}</b></td><td class="r">${NEXT[c]?`<input type="number" class="pf" data-c="${esc(NEXT[c])}" value="${fee[NEXT[c]]||""}" style="width:110px;min-height:40px">`:""}</td></tr>`).join("")}</table>
  <button class="btn gold block" id="prom" style="margin-top:12px">Lancer le passage (${activeStudents().length} élèves)</button></div>`:""}`;
+ if($("#xs_add")){const saveX=async l=>{try{await setDoc(fdoc(FB.fs,"config/sections"),{list:l});logAct("Sections modifiées",l.join(", ")||"—");toast(TT("Enregistré","تم الحفظ"))}catch(e){toast(errMsg(e))}};
+  $("#xs_add").onclick=()=>{const c=$("#xs_l").value+" "+$("#xs_x").value;if(CLASSES.includes(c)){toast(TT("Cette section existe déjà","هذا القسم موجود"));return}saveX([...EXTRA_CLS,c])};
+  v.querySelectorAll("[data-xs]").forEach(b=>b.onclick=()=>{const c=b.dataset.xs;if(classStudents(c).length){toast(TT("Section non vide : déplacez d'abord ses élèves","القسم غير فارغ: انقل تلاميذه أولًا"));return}if(!confirm(TT("Retirer la section "+c+" ?","إزالة القسم "+c+"؟")))return;saveX(EXTRA_CLS.filter(x=>x!==c))})}
  bindGo(v);$("#ay").onchange=e=>{lsSet("csw_year",e.target.value);location.reload()};
  if($("#rz_go"))$("#rz_go").onclick=async()=>{const kinds=[...v.querySelectorAll(".rz:checked")].map(x=>x.value);if(!kinds.length){toast("Rien de coché");return}if($("#rz_c").value.trim().toUpperCase()!=="EFFACER"){toast("Tapez EFFACER");return}
   const b=$("#rz_go");b.disabled=true;b.textContent="…";try{exportExcel();await new Promise(r=>setTimeout(r,1500));let n=0;
@@ -1957,7 +1983,7 @@ function subscribe(){let firstReal=false;const timer=setTimeout(()=>{if(!firstRe
   sub(`dep/${part}/d`,snap=>{for(const k of [...S.deps.keys()])if(k.startsWith(part+"/"))S.deps.delete(k);snap.docs.forEach(d=>S.deps.set(part+"/"+d.id,{...d.data(),_path:`dep/${part}/d/${d.id}`}))})}
  UNSUB.push(onSnapshot(fdoc(FB.fs,"config/clos"),d=>{S.clos=d.exists()?(d.data().m||{}):{};rerender()},()=>{}));
  if(can("finance"))UNSUB.push(onSnapshot(fdoc(FB.fs,"config/banque"),d=>{S.bankCfg=d.exists()?d.data():null;rerender()},()=>{}));
- UNSUB.push(onSnapshot(fdoc(FB.fs,"config/matieres"),d=>{S.mat=d.exists()?d.data():null;rerender()},()=>{}));UNSUB.push(onSnapshot(fdoc(FB.fs,"config/calendrier"),d=>{S.cal=d.exists()?d.data():null;rerender()},()=>{}));
+ UNSUB.push(onSnapshot(fdoc(FB.fs,"config/sections"),d=>{applySections(d.exists()?d.data().list:[]);rerender()},()=>{}));UNSUB.push(onSnapshot(fdoc(FB.fs,"config/matieres"),d=>{S.mat=d.exists()?d.data():null;rerender()},()=>{}));UNSUB.push(onSnapshot(fdoc(FB.fs,"config/calendrier"),d=>{S.cal=d.exists()?d.data():null;rerender()},()=>{}));
  if(can("accounts"))sub("users",snap=>{S.users=new Map();snap.docs.forEach(d=>S.users.set(d.id,d.data()))});
  if(isAdmin){sub("staff",snap=>{S.staff.clear();snap.docs.forEach(d=>S.staff.set(d.id,d.data()))});
   for(const m of MK)sub(`sal/${m}/s`,snap=>{for(const k of [...S.sals.keys()])if(k.startsWith(m+"/"))S.sals.delete(k);snap.docs.forEach(d=>S.sals.set(m+"/"+d.id,d.data()))})}
@@ -2110,7 +2136,7 @@ $("#hy").innerHTML=(LANG==="fr"?"Gestion ":"إدارة المدرسة ")+`<bdi d
  if(Object.values(FIREBASE_CONFIG).some(x=>x==="COLLER_ICI")){setSync("Non configuré");$("#nav").style.display="none";$("#out").style.display="none";
   $("#view").innerHTML=`<div class="card"><h2>Installation requise <span class="ar">يلزم الإعداد</span></h2><p>Collez la configuration Firebase de l'école dans <b>index.html</b> (bloc CONFIGURATION), puis rechargez la page.</p><p dir="rtl" class="note">الصق إعدادات Firebase في ملف index.html ثم أعد تحميل الصفحة.</p></div>`;return}
  FB.app=initializeApp(FIREBASE_CONFIG);FB.auth=getAuth(FB.app);
- try{FB.fs=initializeFirestore(FB.app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}catch(e){FB.fs=initializeFirestore(FB.app,{})}
+ try{if(/[?&]np=1/.test(location.search))throw 0;FB.fs=initializeFirestore(FB.app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}catch(e){FB.fs=initializeFirestore(FB.app,{})}
  const lockErr=p=>{const q=p.split("/");return /^(pay|dep|bank|sal)$/.test(q[0])&&LOCKED(q[1])?Promise.reject(Object.assign(new Error("closed"),{code:"month-closed"})):null};
  db={doc:p=>({set:d=>lockErr(p)||setDoc(fdoc(FB.fs,p),d),update:d=>lockErr(p)||updateDoc(fdoc(FB.fs,p),d)})};
  onAuthStateChanged(FB.auth,u=>{UNSUB.splice(0).forEach(f=>{try{f()}catch(e){}});if(absUnsub){absUnsub();absUnsub=null}if(notesUnsub){notesUnsub();notesUnsub=null}
