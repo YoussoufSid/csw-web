@@ -431,11 +431,17 @@ const LEVELS=["Jardin","1ère","2ème","3ème","4ème","5ème","6ème","7ème","
 const BASE_CLASSES=CLASSES.slice();let EXTRA_CLS=[];
 const lvlOf=c=>c.replace(/ [A-Z]$/,""),lvlIdx=c=>LEVELS.indexOf(lvlOf(c)),isCol=c=>lvlIdx(c)>=7;
 const NEXT={};
+const letOf=c=>c==="Jardin"?"A":c.slice(-1),nSec=c=>CLASSES.filter(x=>lvlOf(x)===lvlOf(c)).length;
+/* Affichage des classes : « 1ère Année » (une seule section) ou « 1ère Année A / B / C » (plusieurs). Les identifiants enregistrés ne changent pas. */
+function CL(c){if(typeof c!=="string"||!CLASSES.includes(c))return c;const l=lvlOf(c),b=l==="Jardin"?"Jardin":l+" Année";return nSec(c)>1?b+" "+letOf(c):b}
+function CLAR(c){const i=lvlIdx(c);if(i<0)return c;const b=LEVELS_AR[i].replace(" (ثانوي)","");return nSec(c)>1?b+" "+(LET_AR[letOf(c)]||letOf(c)):b}
+const CLRX=/(^|[^\p{L}\d])(Jardin(?: [B-F])?|(?:1ère|[2-9]ème|1[0-2]ème) [A-F])(?![\p{L}])/gu;
+const clsX=t=>typeof t==="string"?t.replace(CLRX,(m,p,id)=>CLASSES.includes(id)?p+CL(id):m):t;
 function applySections(list){const ok=(Array.isArray(list)?list:[]).filter(c=>typeof c==="string"&&/^(Jardin|1ère|[2-9]ème|1[0-2]ème) [A-F]$/.test(c)&&lvlIdx(c)>=0&&!BASE_CLASSES.includes(c));EXTRA_CLS=[...new Set(ok)];
  const all=[...BASE_CLASSES,...EXTRA_CLS].sort((a,b)=>lvlIdx(a)-lvlIdx(b)||a.localeCompare(b));CLASSES.splice(0,CLASSES.length,...all);
  for(const k of Object.keys(NEXT))delete NEXT[k];
  for(const c of CLASSES){const i=lvlIdx(c);if(i>=LEVELS.length-1){NEXT[c]=null;continue}if(!CLASSES.some(x=>lvlIdx(x)===i+1)){NEXT[c]=null;continue}const L=c==="Jardin"?"A":c.slice(-1),nl=LEVELS[i+1];const t=nl+" "+L;NEXT[c]=CLASSES.includes(t)?t:nl+" A"}
- try{if(typeof AR_EXACT!=="undefined")for(const c of EXTRA_CLS){const l=lvlOf(c),i=LEVELS.indexOf(l);AR_EXACT[c]=LEVELS_AR[i].replace(" (ثانوي)","")+" "+(LET_AR[c.slice(-1)]||c.slice(-1))}}catch(e){}}
+ try{if(typeof AR_EXACT!=="undefined")for(const c of CLASSES)AR_EXACT[c]=CLAR(c)}catch(e){}}
 applySections([]);
 const PARTS=[YEAR+"-08",YEAR+"-09",...MK,(YEAR+1)+"-07",(YEAR+1)+"-08"];
 const MODES=["Espèces","Orange Money","Moov Money","Chèque","Virement"];
@@ -576,6 +582,9 @@ function tabOf(v){return ["compte","grille","finmois","rappels","banque","suivi"
 function viewOK(v){const need={compte:"finance",grille:"finance",dash:"finance",payer:"pay",banque:"finance",suivi:"finance",recus:"finance",depenses:"finance",rapport:"finance",donnees:"finance",personnel:"admin",matieres:"admin",comptes:"accounts",messages:"admin",presence:"admin",scan:"students"}[v];return !need||can(need)}
 function go(v,opt={}){if(v==="finmois")v="compte";if(!viewOK(v))v=TABS[0][0];S.view=v;if(v==="payer"){S.payFor=opt.mat||null;S.paySel=new Set(opt.months||[])}
  if(location.hash!=="#"+v){try{history.replaceState(null,"","#"+v)}catch(e){}}renderNav();render();window.scrollTo(0,0)}
+/* PDF : les noms de classes sont écrits dans leur forme « 1ère Année » */
+function patchPdf(){try{if(window.jspdf&&window.jspdf.jsPDF&&!window.jspdf.__cl){const J=window.jspdf.jsPDF;function W(...a){const d=new J(...a);const o=d.text;d.text=function(t,...r){return o.call(this,Array.isArray(t)?t.map(clsX):clsX(t),...r)};return d}Object.assign(W,J);W.prototype=J.prototype;W.API=J.API;window.jspdf.jsPDF=W;window.jspdf.__cl=1}}catch(e){}}
+setInterval(patchPdf,500);
 /* Mode français : dates toujours en chiffres latins (le sélecteur natif suit la langue du téléphone) */
 function syncDates(){const fr=LANG==="fr",dk=document.documentElement.classList.contains("dark");document.querySelectorAll("input[type=date]").forEach(i=>{if(!fr){if(i.dataset.lt!==undefined){delete i.dataset.lt;i.style.backgroundImage=""}return}
  const v=i.value,t=v?dFR(v):"jj/mm/aaaa",k=t+(dk?"d":"l")+(i.disabled?"x":"");if(i.dataset.lt===k)return;i.dataset.lt=k;
@@ -655,13 +664,14 @@ function pickPhoto(mat,done,label){const cur=S.photos.get(mat);const st=S.studen
  $("#ph_cam").onclick=()=>{if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)webcam();else fileIn(true)};$("#ph_file").onclick=()=>fileIn(false);
  if($("#ph_del"))$("#ph_del").onclick=()=>twoStep($("#ph_del"),TT("Confirmer la suppression ?","تأكيد الحذف؟"),async()=>{await db.doc("photos/"+mat).set({img:"",ts:Date.now()});S.photos.set(mat,"");closeModal();toast(TT("Photo supprimée","حُذفت الصورة"));done&&done()})}
 function phoneIntl(t){let d=String(t||"").replace(/\D/g,"");if(!d)return "";if(d.length===8)d="223"+d;return d}
-function parentText(s,kind,extra,mm,force){const n=fullName(s);if(kind==="abs")return `Assalamou alaykoum. Le Complexe Scolaire Wassoulou (Cité UNICEF, Bamako) vous informe que votre enfant ${n} (${s.classe}) était absent(e) le ${dFR(extra||todayISO())}. Merci de nous contacter au ${SCHOOL_TEL}. — السلام عليكم، نُعلمكم أن ابنكم/ابنتكم ${n} غاب/غابت عن المدرسة يوم ${dFR(extra||todayISO())}. نرجو التواصل مع الإدارة: ${SCHOOL_TEL}.`;
+function parentText(...a){return clsX(parentText0(...a))}
+function parentText0(s,kind,extra,mm,force){const n=fullName(s);if(kind==="abs")return `Assalamou alaykoum. Le Complexe Scolaire Wassoulou (Cité UNICEF, Bamako) vous informe que votre enfant ${n} (${s.classe}) était absent(e) le ${dFR(extra||todayISO())}. Merci de nous contacter au ${SCHOOL_TEL}. — السلام عليكم، نُعلمكم أن ابنكم/ابنتكم ${n} غاب/غابت عن المدرسة يوم ${dFR(extra||todayISO())}. نرجو التواصل مع الإدارة: ${SCHOOL_TEL}.`;
  const d=rdue(s,mm||(MK.includes(todayISO().slice(0,7))?todayISO().slice(0,7):S.month),force);const rm=S.rmode||"late";const nt=rm==="prev"?" Des mois précédents sont impayés ; le mois en cours est à régler aussi.":rm==="cur"?" Les frais de ce mois ne sont pas encore réglés.":"";return `Assalamou alaykoum. Le Complexe Scolaire Wassoulou (Cité UNICEF, Bamako) vous rappelle que les frais de scolarité de ${n} (${s.classe}) restent à régler : ${fmt(d.due)} F CFA (${d.miss.map(m=>MLONG[m]).join(", ")}).${nt} ${rm==="late"?DUE_FR:""} Merci. Tél. école : ${SCHOOL_TEL}. — السلام عليكم، نذكّركم بأن الرسوم الدراسية لـ ${n} لم تُسدَّد بعد: ${fmt(d.due)} فرنك. ${DUE_AR} جزاكم الله خيرًا. للتواصل: ${SCHOOL_TEL}.`}
 function waBtns(s,kind,extra){const ph=phoneIntl(s.tel1||s.tel2);if(!ph)return `<p class="note">${TT("Aucun numéro de téléphone dans la fiche","لا يوجد رقم هاتف في البطاقة")}</p>`;const t=encodeURIComponent(parentText(s,kind,extra,null,true));
  return `<div class="grid2"><a class="btn" style="background:#25D366;color:#fff;text-decoration:none" target="_blank" href="https://wa.me/${ph}?text=${t}">WhatsApp</a><a class="btn" style="text-decoration:none" target="_blank" href="sms:+${ph}?body=${t}">SMS</a></div>`}
 function staffCode(st){return "CSW-PERS-"+String(st.ordre&&st.ordre<999?st.ordre:([...S.staff.keys()].indexOf(st.id)+1)).padStart(3,"0")}
 function toCard(x){if(x.mat)return {key:x.mat,code:x.mat,name:fullName(x),ini:initials(x).toUpperCase(),title:"Carte scolaire",staff:false,cls:x.classe,
-  lines:["Né(e) le : "+(x.naissance?dFR(x.naissance):"……………"),"à : "+(x.lieu||"……………"),"Domicile : "+(x.quartier||"……………"),"Classe : "+x.classe],mat2:x.mat,tel1:x.tel1,foot:"Responsable : "+(x.tel1||"…………")};
+  lines:["Né(e) le : "+(x.naissance?dFR(x.naissance):"……………"),"à : "+(x.lieu||"……………"),"Domicile : "+(x.quartier||"……………"),"Classe : "+CL(x.classe)],mat2:x.mat,tel1:x.tel1,foot:"Responsable : "+(x.tel1||"…………")};
  const ini=(x.nom||"?").split(/\s+/).map(w=>w[0]).join("").slice(0,2).toUpperCase();
  return {key:"P_"+x.id,code:staffCode(x),name:x.nom||"",ini,title:"Carte professionnelle",staff:true,
   lines:["Fonction : "+({"Moniteur / Monitrice":"Moniteur(trice)","Enseignant(e)":"Enseignant(e)"}[x.fonction]||x.fonction||""),(x.classe?"Poste : "+x.classe:"Cycle : "+(x.cycle||"")),"N° : "+staffCode(x)],foot:"Tél. : "+(x.tel||"…………")}}
@@ -1930,8 +1940,8 @@ VIEWS.donnees=v=>{const lb=+lsGet("csw_lastbackup","0");v.innerHTML=`${H("Donné
  <div class="card"><b>${TT("Sauvegarde Excel","نسخة احتياطية Excel")}</b><p class="note">${lb?TT("Dernière sauvegarde : ","آخر نسخة: ")+dFR(new Date(lb).toISOString().slice(0,10)):TT("Aucune sauvegarde enregistrée sur cet appareil.","لا توجد نسخة محفوظة على هذا الجهاز.")} ${TT("Conseillé : chaque semaine.","يُنصح بها كل أسبوع.")}</p><button class="btn p block" id="rx">⬇ ${TT("Exporter toutes les données (Excel)","تصدير كل البيانات (Excel)")}</button></div>
  ${can("students")?`<div class="card"><b>${TT("Compléter les fiches élèves (Excel)","استكمال بيانات التلاميذ (Excel)")}</b><p class="note">${TT("1) Téléchargez le modèle, 2) remplissez dates et lieux de naissance, domicile, parents, téléphones, 3) importez-le. Seules les cases remplies sont enregistrées.","1) حمّل النموذج 2) املأ تاريخ ومكان الميلاد والعنوان والأولياء والهواتف 3) استورده. تُحفظ الخانات المملوءة فقط.")}</p><div class="grid2"><button class="btn" id="tpl">⬇ ${TT("Modèle","النموذج")}</button><button class="btn p" id="imp">⬆ ${TT("Importer","استيراد")}</button></div></div>`:""}`;bindGo(v);$("#rx").onclick=()=>{exportExcel();setTimeout(()=>render(),400)};if($("#tpl"))$("#tpl").onclick=stuTemplate;if($("#imp"))$("#imp").onclick=stuImport};
 function exportExcel(){if(!window.XLSX){toast("Module Excel non chargé (connexion ?)");return}const sts=activeStudents();const wb=XLSX.utils.book_new();
- XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(sts.map(s=>({Matricule:s.mat,Prénom:s.prenom,Nom:s.nom,Sexe:s.sexe,Classe:s.classe,Mensualité:s.mens,"Né(e) le":dFR(s.naissance),Lieu:s.lieu||"",Père:s.pere||"",Mère:s.mere||"",Responsable:s.tuteur||"","Téléphone 1":s.tel1||"","Téléphone 2":s.tel2||"",Quartier:s.quartier||"",Statut:s.statut||""}))),"Élèves");
- XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(sts.map(s=>{const r={Matricule:s.mat,"Prénom et Nom":fullName(s),Classe:s.classe,Mensualité:s.mens};for(const m of MK)r[MSHORT[m]]=Math.round(paidOf(s.mat,m));r["Total payé"]=Math.round(totalPaid(s.mat));r["Reste (année)"]=Math.max((s.mens||0)*9-Math.round(totalPaid(s.mat)),0);return r})),"Suivi frais");
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(sts.map(s=>({Matricule:s.mat,Prénom:s.prenom,Nom:s.nom,Sexe:s.sexe,Classe:CL(s.classe),Mensualité:s.mens,"Né(e) le":dFR(s.naissance),Lieu:s.lieu||"",Père:s.pere||"",Mère:s.mere||"",Responsable:s.tuteur||"","Téléphone 1":s.tel1||"","Téléphone 2":s.tel2||"",Quartier:s.quartier||"",Statut:s.statut||""}))),"Élèves");
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(sts.map(s=>{const r={Matricule:s.mat,"Prénom et Nom":fullName(s),Classe:CL(s.classe),Mensualité:s.mens};for(const m of MK)r[MSHORT[m]]=Math.round(paidOf(s.mat,m));r["Total payé"]=Math.round(totalPaid(s.mat));r["Reste (année)"]=Math.max((s.mens||0)*9-Math.round(totalPaid(s.mat)),0);return r})),"Suivi frais");
  const pays=[...S.pays.values()].sort((a,b)=>a.num-b.num).map(p=>({"N° reçu":p.num,Date:dFR(p.date),Matricule:p.mat,"Prénom et Nom":p.nom,Classe:p.classe,Mois:(p.mois||[]).map(m=>MLONG[m]).join(", "),Montant:p.montant,Mode:p.mode,"Reçu par":p.par,Observation:p.note,Statut:p.annule?"ANNULÉ":"Valide"}));
  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(pays.length?pays:[{"N° reçu":""}]),"Reçus");
  const deps=[...S.deps.values()].sort((a,b)=>a.date.localeCompare(b.date)).map(d=>({Date:dFR(d.date),Libellé:d.libelle,Catégorie:d.cat,Montant:d.montant,"Payé par":d.par,Statut:d.annule?"ANNULÉE":"Valide"}));
@@ -1945,12 +1955,12 @@ function exportExcel(){if(!window.XLSX){toast("Module Excel non chargé (connexi
 function openModal(html){$("#sheet").innerHTML=html;$("#modal").classList.add("open");$("#sheet").scrollTop=0}
 function closeModal(){$("#modal").classList.remove("open")}
 $("#modal").addEventListener("click",e=>{if(e.target.id==="modal"||e.target.closest("[data-close]"))closeModal()});
-async function copyText(t){if(window.AndroidBridge){try{AndroidBridge.copy(t);toast("Copié — collez dans WhatsApp · تم النسخ");return}catch(e){}}try{await navigator.clipboard.writeText(t);toast("Copié — collez dans WhatsApp · تم النسخ")}
+async function copyText(t){t=clsX(t);if(window.AndroidBridge){try{AndroidBridge.copy(t);toast("Copié — collez dans WhatsApp · تم النسخ");return}catch(e){}}try{await navigator.clipboard.writeText(t);toast("Copié — collez dans WhatsApp · تم النسخ")}
  catch(e){openModal(`<div class="hd"><h3>Copier le texte</h3><button class="x" data-close>×</button></div><p class="note">Sélectionnez le texte puis copiez-le.</p><textarea class="copy" readonly>${esc(t)}</textarea>`);const ta=$("#sheet textarea");ta.focus();ta.select()}}
 
 const canBridgePrint=()=>!!(window.AndroidBridge&&window.AndroidBridge.printPdf);
 function bridgePrint(name,blob){const r=new FileReader();r.onload=()=>{try{AndroidBridge.printPdf(name,String(r.result).split(",")[1])}catch(e){saveFile(name,blob)}};r.readAsDataURL(blob)}
-function printHTML(body,land){document.querySelectorAll("#pvw").forEach(x=>x.remove());const doc=`<!doctype html><html><head><meta charset="utf-8"><title>${SCHOOL}</title><style>@page{size:A4 ${land?"landscape":"portrait"};margin:10mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#111;font-size:11pt;margin:0}
+function printHTML(body,land){body=clsX(body);document.querySelectorAll("#pvw").forEach(x=>x.remove());const doc=`<!doctype html><html><head><meta charset="utf-8"><title>${SCHOOL}</title><style>@page{size:A4 ${land?"landscape":"portrait"};margin:10mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#111;font-size:11pt;margin:0}
  .rc{border:2px solid #1F5C3A;border-radius:10px;padding:12px 16px;height:128mm}.rc .tp{text-align:center;color:#1F5C3A;border-bottom:1px solid #ccc;padding-bottom:6px}.rc h3{margin:8px 0;text-align:center}.rc h3 small{display:block;font-weight:400;color:#666}.rc td{padding:3px 4px;vertical-align:top}.rc td:first-child{color:#555;width:32%}.rc .big{font-size:15pt;font-weight:700}.rc .sg{margin-top:10px;text-align:right;color:#555}.cut{text-align:center;color:#888;margin:6mm 0;border-top:1px dashed #888;font-size:9pt;padding-top:2px}
  h2{text-align:center;color:#1F5C3A;margin:0}.sub{text-align:center;color:#666;font-size:9pt;margin:2px 0 8px}table.lt{width:100%;border-collapse:collapse;font-size:9.5pt}table.lt th{background:#e8f1eb;color:#1F5C3A;text-align:left;padding:4px;border-bottom:1px solid #1F5C3A}table.lt td{padding:4px;border-bottom:1px solid #ddd}table.lt.g td,table.lt.g th{border:1px solid #999}td.r,th.r{text-align:right}tr.sec td{background:#f5f0dc;font-weight:700;color:#5a460a}.ft{margin-top:8px;font-weight:700;color:#1F5C3A}thead{display:table-header-group}tr{page-break-inside:avoid}@media screen{body{padding:10mm}}</style></head><body>${body}</body></html>`;
  const W=land?1123:794,o=document.createElement("div");o.id="pvw";o.style.cssText="position:fixed;inset:0;z-index:99999;background:#3d4a43;display:flex;flex-direction:column";
@@ -2071,7 +2081,7 @@ function trAR(t){const raw=t;let s=t.trim();if(!s)return raw;if(!/[A-Za-zÀ-ÿ]/
  return raw.replace(t.trim(),isoNum(s))}
 let LANG=lsGet("csw_lang","fr");
 function trFR(t){if(!t||t.indexOf("·")<0)return t;const m=t.match(/^([\s\S]*?[A-Za-zÀ-ÿ0-9)?!.…»])\s*·\s*[\u0600-\u06FF][^·]*$/);return m?m[1]:t}
-function trX(t){return LANG==="ar"?trAR(t):trFR(t)}
+function trX(t){return LANG==="ar"?trAR(t):clsX(trFR(t))}
 function trNode(root){const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const todo=[];let n;
  while(n=w.nextNode()){if(n.parentElement&&n.parentElement.closest("script,style,input,textarea,[data-notr]"))continue;todo.push(n)}
  for(const x of todo){const v=trX(x.nodeValue);if(v!==x.nodeValue)x.nodeValue=v}
@@ -2080,7 +2090,7 @@ function applyLang(){document.documentElement.lang=LANG==="ar"?"ar":"fr";documen
  const b=document.getElementById("lang");if(b)b.textContent=LANG==="ar"?"FR":"ع"}
 const MO=new MutationObserver(ms=>{for(const m of ms)for(const a of m.addedNodes){if(a.nodeType===3){const v=trX(a.nodeValue);if(v!==a.nodeValue)a.nodeValue=v}else if(a.nodeType===1)trNode(a)}});
 MO.observe(document.body,{childList:true,subtree:true});
-applyLang();trNode(document.body);
+applySections(EXTRA_CLS);applyLang();trNode(document.body);
 
 document.getElementById("lang").onclick=()=>{LANG=LANG==="ar"?"fr":"ar";lsSet("csw_lang",LANG);if(FB.email)lsSet("csw_lang_"+FB.email,LANG);try{sessionStorage.setItem("csw_keep",JSON.stringify({v:S.view,y:window.scrollY,m:S.month,pf:S.payFor||null,ps:[...(S.paySel||[])],cls:S.cls||null}))}catch(e){}location.reload()};
 /* ================= Connexion & démarrage ================= */
